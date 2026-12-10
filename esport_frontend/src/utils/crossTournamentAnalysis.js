@@ -5,7 +5,7 @@ const roundNum = (val, decimals = 2) => {
 
 const normalizeStr = (val) => (val ? String(val).trim() : '');
 
-const buildMapBucketKey = (r) => {
+export const buildMapBucketKey = (r) => {
   const t = normalizeStr(r.tournament_name).toLowerCase();
   const g = normalizeStr(r.game).toLowerCase();
   const m = normalizeStr(r.match).toLowerCase();
@@ -14,6 +14,26 @@ const buildMapBucketKey = (r) => {
   // When match and set_num are missing, keep separate matches distinct by batch timestamp or row id
   const fallback = !m && !s ? (normalizeStr(r.created_at) || normalizeStr(r.id)) : '';
   return [t, g, m, s, mp, fallback].join('|');
+};
+
+/**
+ * Computes numeric and 2-decimal formatted per-match K/D and K/DA ratios for a raw record row.
+ */
+export const computeMatchRatios = (row) => {
+  const kills = Number(row?.kills) || 0;
+  const deaths = Number(row?.deaths) || 0;
+  const assists = Number(row?.assists) || 0;
+  const kd = deaths > 0 ? kills / deaths : kills > 0 ? kills : 0;
+  const kda = deaths > 0 ? (kills + assists) / deaths : (kills + assists) > 0 ? kills + assists : 0;
+  return {
+    kills,
+    deaths,
+    assists,
+    kd,
+    kda,
+    kdFormatted: kd.toFixed(2),
+    kdaFormatted: kda.toFixed(2),
+  };
 };
 
 /**

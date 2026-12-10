@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { apiFetch } from '../../utils/api';
 import { AgentBadge } from '../../utils/agentHelper';
+import { computeMatchRatios } from '../../utils/crossTournamentAnalysis';
 
 const RawRecords = ({ globalTournament }) => {
   const [records, setRecords] = useState([]);
@@ -13,6 +14,7 @@ const RawRecords = ({ globalTournament }) => {
   const [sortOrder, setSortOrder] = useState('desc');
   const [pageSize, setPageSize] = useState(50);
   const [currentPage, setCurrentPage] = useState(1);
+  const [exporting, setExporting] = useState(false);
 
   // Helper for agent role categorization and badges
   const getAgentRoleStyle = (agentName) => {
@@ -189,104 +191,28 @@ const RawRecords = ({ globalTournament }) => {
     return { total, valCount, cfCount, teamsCount, playersCount };
   }, [records]);
 
-  const handleExportCSV = () => {
+  const handleExportExcel = async () => {
     const dataToExport = filteredRecords.length > 0 ? filteredRecords : records;
     if (!dataToExport || dataToExport.length === 0) {
       alert("No match records found to download.");
       return;
     }
 
-    const headers = [
-      'Tournament',
-      'Game',
-      'Week',
-      'Day',
-      'Match',
-      'Set',
-      'Map',
-      'Team',
-      'Player IGN',
-      'Agent',
-      'Result',
-      'Kills',
-      'Deaths',
-      'Assists',
-      'K/D Ratio',
-      'K/DA Ratio',
-      'Headshots',
-      'Plants',
-      'Defuses',
-      'Aces',
-      'Rounds',
-      'Date'
-    ];
-
-    const rows = dataToExport.map(r => {
-      const { kills, deaths, kdFormatted, kdaFormatted } = computeMatchRatios(r);
-      const isWin = String(r.win).toLowerCase() === 'true' || r.win === 1 || r.win === 'WIN';
-
-      return [
-        r.tournament_name || 'Regular',
-        r.game || 'VALORANT',
-        r.week ?? '',
-        r.day ?? '',
-        r.match ?? '',
-        r.set_num ?? '',
-        r.map ?? '',
-        r.team_name ?? '',
-        r.ign ?? '',
-        r.agent ?? '',
-        isWin ? 'WIN' : 'LOSS',
-        kills,
-        deaths,
-        r.assists ?? 0,
-        kdFormatted,
-        kdaFormatted,
-        r.headshots ?? 0,
-        r.plants ?? 0,
-        r.defuse ?? r.defuses ?? 0,
-        r.aces ?? 0,
-        r.rounds ?? 0,
-        r.created_at ? new Date(r.created_at).toISOString() : ''
-      ];
-    });
-
-    const csvContent = [headers, ...rows]
-      .map(row => row.map(cell => `"${String(cell ?? '').replace(/"/g, '""')}"`).join(','))
-      .join('\n');
-
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    const tourneySlug = (selectedTournament && selectedTournament !== 'All' ? selectedTournament : 'all_tournaments')
-      .toLowerCase().replace(/[^a-z0-9]+/g, '_');
-    link.setAttribute('download', `match_records_${tourneySlug}_${new Date().toISOString().slice(0, 10)}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
+    try {
+      setExporting(true);
+      const { exportMatchRecordsToExcel } = await import('../../utils/exportMatchRecords');
+      await exportMatchRecordsToExcel({
+        records: dataToExport,
+        tournamentName: selectedTournament,
+        gameFilter,
+      });
+    } catch (err) {
+      console.error('Excel export failed:', err);
+      alert('Failed to generate Excel workbook. Please try again.');
+    } finally {
+      setExporting(false);
+    }
   };
-
-  /**
-   * Computes numeric and 2-decimal formatted per-match K/D and K/DA ratios for a raw record row.
-   */
-  function computeMatchRatios(row) {
-    const kills = Number(row?.kills) || 0;
-    const deaths = Number(row?.deaths) || 0;
-    const assists = Number(row?.assists) || 0;
-    const kd = deaths > 0 ? kills / deaths : kills > 0 ? kills : 0;
-    const kda = deaths > 0 ? (kills + assists) / deaths : (kills + assists) > 0 ? (kills + assists) : 0;
-    return {
-      kills,
-      deaths,
-      assists,
-      kd,
-      kda,
-      kdFormatted: kd.toFixed(2),
-      kdaFormatted: kda.toFixed(2),
-    };
-  }
 
   return (
     <div className="flex-1 bg-bg-base text-theme-text-base overflow-y-auto flex flex-col h-full relative font-sans custom-scrollbar">
@@ -361,16 +287,16 @@ const RawRecords = ({ globalTournament }) => {
               <span>Refresh</span>
             </button>
             <button 
-              onClick={handleExportCSV}
-              disabled={loading || records.length === 0}
+              onClick={handleExportExcel}
+              disabled={loading || exporting || records.length === 0}
               className="flex items-center bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/40 text-emerald-300 hover:text-emerald-200 text-xs font-bold tracking-widest uppercase rounded-xl transition-all shadow-md active:scale-95 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
               style={{ padding: "8px 18px", gap: "8px" }}
-              title="Download all records as CSV file"
+              title="Download formatted Excel (.xlsx) workbook with Match Records, Player Summary, Map Breakdown, and Team Summary"
             >
               <svg className="w-3.5 h-3.5 text-emerald-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
               </svg>
-              <span>Download CSV</span>
+              <span>{exporting ? 'Exporting...' : 'Download Excel'}</span>
             </button>
           </div>
         </div>

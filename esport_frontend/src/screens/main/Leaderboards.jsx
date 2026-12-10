@@ -195,6 +195,7 @@ const Leaderboards = ({ globalGame, globalTournament }) => {
   const [dbTeams, setDbTeams] = useState([]);
   const [dbPlayers, setDbPlayers] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [exportingRecords, setExportingRecords] = useState(false);
 
   useEffect(() => {
     setIsLoading(true);
@@ -927,81 +928,31 @@ const Leaderboards = ({ globalGame, globalTournament }) => {
     return 'text-rose-400 bg-rose-500/10 border-rose-500/30';
   };
 
-  const handleExportCSV = () => {
+  const handleExportExcel = async () => {
     if (!matchRecords || matchRecords.length === 0) {
       alert("No match records found to download for this tournament.");
       return;
     }
 
-    const headers = [
-      'Tournament',
-      'Game',
-      'Week',
-      'Day',
-      'Match',
-      'Set',
-      'Map',
-      'Team',
-      'Player IGN',
-      'Agent',
-      'Result',
-      'Kills',
-      'Deaths',
-      'Assists',
-      'K/D Ratio',
-      'Headshots',
-      'Plants',
-      'Defuses',
-      'Aces',
-      'Rounds',
-      'Date'
-    ];
-
-    const rows = matchRecords.map(r => {
-      const kills = Number(r.kills) || 0;
-      const deaths = Number(r.deaths) || 0;
-      const kd = deaths > 0 ? (kills / deaths).toFixed(2) : kills > 0 ? kills.toFixed(2) : '0.00';
-      const isWin = String(r.win).toLowerCase() === 'true' || r.win === 1 || r.win === 'WIN';
-
-      return [
-        r.tournament_name || currentTournamentName || 'Tournament',
-        r.game || activeGame || 'VALORANT',
-        r.week ?? '',
-        r.day ?? '',
-        r.match ?? '',
-        r.set_num ?? '',
-        r.map ?? '',
-        r.team_name ?? '',
-        r.ign ?? '',
-        r.agent ?? '',
-        isWin ? 'WIN' : 'LOSS',
-        kills,
-        deaths,
-        r.assists ?? 0,
-        kd,
-        r.headshots ?? 0,
-        r.plants ?? 0,
-        r.defuse ?? r.defuses ?? 0,
-        r.aces ?? 0,
-        r.rounds ?? 0,
-        r.created_at ? new Date(r.created_at).toISOString() : ''
-      ];
-    });
-
-    const csvContent = [headers, ...rows]
-      .map(row => row.map(cell => `"${String(cell ?? '').replace(/"/g, '""')}"`).join(','))
-      .join('\n');
-
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    const tourneySlug = (currentTournamentName || 'tournament').toLowerCase().replace(/[^a-z0-9]+/g, '_');
-    link.setAttribute('download', `${tourneySlug}_match_records_${new Date().toISOString().slice(0, 10)}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
+    try {
+      setExportingRecords(true);
+      const { exportMatchRecordsToExcel } = await import('../../utils/exportMatchRecords');
+      const tourneySlug = (currentTournamentName || 'tournament')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '_')
+        .replace(/^_+|_+$/g, '');
+      await exportMatchRecordsToExcel({
+        records: matchRecords,
+        tournamentName: currentTournamentName || 'All',
+        gameFilter: activeGame || 'All',
+        fileNamePrefix: `${tourneySlug}_match_records`,
+      });
+    } catch (err) {
+      console.error('Excel export failed:', err);
+      alert('Failed to generate Excel workbook. Please try again.');
+    } finally {
+      setExportingRecords(false);
+    }
   };
 
   if (isLoading) {
@@ -1110,18 +1061,18 @@ const Leaderboards = ({ globalGame, globalTournament }) => {
             </div>
           )}
 
-          {/* Download Records CSV Button */}
+          {/* Download Records Excel Button */}
           <button
-            onClick={handleExportCSV}
-            disabled={isLoading || matchRecords.length === 0}
+            onClick={handleExportExcel}
+            disabled={isLoading || exportingRecords || matchRecords.length === 0}
             className="flex items-center bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/40 text-emerald-300 hover:text-emerald-200 text-xs font-bold tracking-widest uppercase rounded-xl transition-all shadow-md active:scale-95 cursor-pointer ml-auto disabled:opacity-50 disabled:cursor-not-allowed"
             style={{ padding: "12px 24px", gap: "8px" }}
-            title="Download tournament records as CSV file"
+            title="Download formatted tournament Excel (.xlsx) workbook"
           >
             <svg className="w-4 h-4 text-emerald-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
             </svg>
-            <span>Download Records CSV</span>
+            <span>{exportingRecords ? 'Exporting...' : 'Download Records Excel'}</span>
           </button>
         </div>
 
