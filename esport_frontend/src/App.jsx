@@ -9,6 +9,7 @@ import MainUIScreen from "./screens/main/MainUIScreen.jsx";
 
 // 8 hours inactivity timeout threshold (8 hours * 60 min * 60 sec * 1000 ms = 28,800,000 ms)
 const INACTIVITY_TIMEOUT_MS = 8 * 60 * 60 * 1000;
+const SESSION_NOTICE_AUTO_DISMISS_MS = 10000;
 
 const App = () => {
   const navigate = useNavigate();
@@ -48,6 +49,18 @@ const App = () => {
     }
     return true;
   });
+
+  // Auto-dismiss session expiration toast after 10 seconds
+  useEffect(() => {
+    if (!sessionNotice) return;
+    const timerId = setTimeout(() => {
+      setSessionNotice(null);
+      if (typeof window !== 'undefined') {
+        sessionStorage.removeItem('session_expired_notice');
+      }
+    }, SESSION_NOTICE_AUTO_DISMISS_MS);
+    return () => clearTimeout(timerId);
+  }, [sessionNotice]);
 
   useEffect(() => {
     const syncAuth = () => {
@@ -169,7 +182,12 @@ const App = () => {
             {sessionNotice}
           </div>
           <button
-            onClick={() => setSessionNotice(null)}
+            onClick={() => {
+              setSessionNotice(null);
+              if (typeof window !== 'undefined') {
+                sessionStorage.removeItem('session_expired_notice');
+              }
+            }}
             style={{
               background: 'transparent',
               border: 'none',
